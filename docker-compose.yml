@@ -1,0 +1,67 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15
+    container_name: chatly_postgres
+    environment:
+      POSTGRES_DB: chatly_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: chatly_backend
+    ports:
+      - '8000:8000'
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/chatly_db
+      NODE_ENV: production
+      PORT: 8000
+      CORS_ORIGINS: http://localhost:3000,http://frontend:3000
+      JWT_SECRET: chatly_jwt_secret_key
+      COOKIE_SECRET: chatly_cookie_secret
+      ACCESS_TOKEN_NAME: accessToken
+      ACCESS_TOKEN_EXPIRES_IN: 7d
+      GOOGLE_CLIENT_ID: your_google_client_id
+      GOOGLE_CLIENT_SECRET: your_google_client_secret
+      GOOGLE_CALLBACK_URL: http://localhost:8000/auth/google/callback
+
+      FRONTEND_OAUTH_SUCCESS_REDIRECT_URL: http://localhost:3000/rooms
+      FRONTEND_LOGIN_URL: http://localhost:3000/login
+      SESSION_SECRET: chatly_session_secret_key
+      CLOUDINARY_CLOUD_NAME: your_cloud_name
+      CLOUDINARY_API_KEY: your_api_key
+      CLOUDINARY_API_SECRET: your_api_secret
+    command: sh -c 'npx prisma migrate deploy && npx prisma generate && npm run start'
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: chatly_frontend
+    ports:
+      - '3000:3000'
+    depends_on:
+      - backend
+    environment:
+      NEXT_PUBLIC_BACKEND_URL: http://localhost:8000
+      NEXT_PUBLIC_SOCKET_BACKEND_URL: http://localhost:8000
+      NEXT_PUBLIC_SITE_URL: http://localhost:3000
+
+volumes:
+  postgres_data:
